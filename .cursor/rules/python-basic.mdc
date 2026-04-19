@@ -1,0 +1,517 @@
+---
+globs: *ipynb
+alwaysApply: false
+---
+
+# Python Coding Rules — Buenas Prácticas de Escritura de Código
+> Reglas de estilo, estructura y calidad para código Python a nivel vainilla.  
+> Estas reglas aplican a cualquier script, módulo o notebook escrito en Python puro,  
+> independientemente del framework o librería que se use encima.
+
+---
+
+## REGLA 0 — Principio Rector
+
+> **El código se escribe una vez y se lee muchas veces.**  
+> Optimiza siempre para la legibilidad del lector humano, no para ahorrar líneas.  
+> Un código que nadie entiende —incluyendo tú mismo tres semanas después— es código roto.
+
+---
+
+## 1. Nomenclatura
+
+### 1.1 Convenciones de nombre por tipo de objeto
+
+| Tipo | Convención | Ejemplo correcto | Ejemplo incorrecto |
+|---|---|---|---|
+| Variables y funciones | `snake_case` | `track_duration`, `load_dataset()` | `trackDuration`, `LoadDataset()` |
+| Clases | `PascalCase` | `AudioFeatureExtractor` | `audio_feature_extractor` |
+| Constantes | `UPPER_SNAKE_CASE` | `MAX_GENRES = 125` | `maxGenres`, `max_genres` |
+| Módulos y archivos | `snake_case` | `data_loader.py` | `DataLoader.py`, `dataloader.py` |
+| Variables privadas | `_snake_case` | `_internal_state` | `__internalState` |
+| Parámetros de funciones | `snake_case` | `def process(file_path, n_rows)` | `def process(filePath, NRows)` |
+
+### 1.2 Nombres deben ser descriptivos, no crípticos
+
+```python
+# ❌ Mal: imposible saber qué contiene sin contexto
+d = pd.read_csv("file.csv")
+tmp = d[d["x"] > 0.5]
+res = tmp.groupby("g")["v"].mean()
+
+# ✅ Bien: el código se autoexplica
+spotify_df = pd.read_csv("dataset.csv")
+high_energy_tracks = spotify_df[spotify_df["energy"] > 0.5]
+mean_energy_by_genre = high_energy_tracks.groupby("track_genre")["energy"].mean()
+```
+
+### 1.3 Evitar nombres genéricos ambiguos
+
+Los siguientes nombres están **prohibidos** como nombres finales (solo se toleran en iteradores de un solo uso):
+
+```python
+# ❌ Prohibidos como nombres de variables con alcance real
+data, df2, temp, tmp, result, res, x, y, val, obj, item, thing, info, stuff
+```
+
+```python
+# ✅ Excepción aceptada: iteradores de comprensión de un solo uso
+squares = [x**2 for x in range(10)]  # x aquí es aceptable
+```
+
+### 1.4 Verbos para funciones, sustantivos para variables
+
+```python
+# ✅ Funciones: deben describir una acción
+def load_dataset(path): ...
+def remove_duplicates(df): ...
+def calculate_correlation_matrix(df): ...
+def plot_feature_distribution(series, title): ...
+
+# ✅ Variables: deben describir una entidad o estado
+genre_counts = ...
+normalized_features = ...
+correlation_matrix = ...
+```
+
+### 1.5 Booleanos deben leer como afirmaciones
+
+```python
+# ❌ Mal
+explicit = True
+valid = False
+
+# ✅ Bien
+is_explicit = True
+is_valid = False
+has_missing_values = False
+was_normalized = True
+```
+
+---
+
+## 2. Estructura y Formato
+
+### 2.1 Longitud de línea
+
+Máximo **88 caracteres por línea** (estándar de Black formatter). Si una expresión supera ese límite, se parte con continuación explícita:
+
+```python
+# ❌ Mal: línea ilegible
+result = some_dataframe.groupby("track_genre")[["danceability", "energy", "valence"]].mean().reset_index()
+
+# ✅ Bien: partido con paréntesis implícitos
+result = (
+    some_dataframe
+    .groupby("track_genre")[["danceability", "energy", "valence"]]
+    .mean()
+    .reset_index()
+)
+```
+
+### 2.2 Indentación y espaciado
+
+- Siempre **4 espacios** por nivel de indentación. Nunca tabs.
+- Una línea en blanco entre bloques lógicos dentro de una función.
+- Dos líneas en blanco entre definiciones de funciones o clases a nivel de módulo.
+
+```python
+# ✅ Correcto
+def load_dataset(path: str) -> pd.DataFrame:
+    """Carga el dataset desde un archivo CSV."""
+    df = pd.read_csv(path)
+
+    df.columns = df.columns.str.strip().str.lower()
+
+    return df
+
+
+def remove_duplicates(df: pd.DataFrame) -> pd.DataFrame:
+    """Elimina filas duplicadas por track_id."""
+    original_size = len(df)
+    df = df.drop_duplicates(subset="track_id")
+    removed = original_size - len(df)
+    print(f"Duplicados eliminados: {removed}")
+
+    return df
+```
+
+### 2.3 Espacios alrededor de operadores
+
+```python
+# ❌ Mal
+x=5
+y=x*2+1
+df=df[df['energy']>0.5]
+
+# ✅ Bien
+x = 5
+y = x * 2 + 1
+df = df[df["energy"] > 0.5]
+```
+
+### 2.4 Uso de comillas
+
+Elegir **una convención y mantenerla en todo el proyecto**. Se recomienda comillas dobles `"` para strings de contenido y comillas simples `'` solo si el string contiene comillas dobles internas:
+
+```python
+# ✅ Convención doble (recomendada)
+column_name = "track_genre"
+message = "No se encontraron valores nulos"
+sql_query = 'SELECT * FROM tracks WHERE genre = "pop"'  # excepción válida
+```
+
+---
+
+## 3. Funciones
+
+### 3.1 Una función, una responsabilidad
+
+Cada función debe hacer **una sola cosa** y hacerla bien. Si una función hace A y B, deberían ser dos funciones.
+
+```python
+# ❌ Mal: esta función carga, limpia Y visualiza
+def process_dataset(path):
+    df = pd.read_csv(path)
+    df = df.dropna()
+    df["energy"].hist()
+    return df
+
+# ✅ Bien: responsabilidades separadas
+def load_dataset(path: str) -> pd.DataFrame:
+    return pd.read_csv(path)
+
+def drop_null_rows(df: pd.DataFrame) -> pd.DataFrame:
+    return df.dropna()
+
+def plot_energy_distribution(df: pd.DataFrame) -> None:
+    df["energy"].hist(bins=50)
+```
+
+### 3.2 Máximo de argumentos posicionales: 4
+
+Si una función necesita más de 4 parámetros, agrupar los relacionados en un diccionario, dataclass o namedtuple:
+
+```python
+# ❌ Mal
+def train_model(df, target, test_size, random_state, n_neighbors, metric, weights):
+    ...
+
+# ✅ Bien
+from dataclasses import dataclass
+
+@dataclass
+class KNNConfig:
+    n_neighbors: int = 5
+    metric: str = "euclidean"
+    weights: str = "uniform"
+
+def train_knn_model(df: pd.DataFrame, target: str, test_size: float, config: KNNConfig):
+    ...
+```
+
+### 3.3 Siempre usar type hints
+
+Los type hints no son opcionales. Documentan la firma de la función y permiten detección temprana de errores:
+
+```python
+# ❌ Mal
+def normalize(df, columns):
+    ...
+
+# ✅ Bien
+from typing import List
+import pandas as pd
+
+def normalize_columns(df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
+    ...
+```
+
+### 3.4 Evitar efectos secundarios silenciosos
+
+Una función no debe modificar objetos externos a ella sin que sea explícitamente su propósito declarado. Preferir retornar nuevos objetos:
+
+```python
+# ❌ Mal: modifica el df original en silencio
+def clean(df):
+    df.dropna(inplace=True)
+    df.drop_duplicates(inplace=True)
+
+# ✅ Bien: retorna una copia modificada
+def clean_dataset(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    df = df.dropna()
+    df = df.drop_duplicates()
+    return df
+```
+
+### 3.5 Las funciones deben retornar siempre el mismo tipo
+
+```python
+# ❌ Mal: a veces retorna None, a veces un DataFrame
+def get_genre_subset(df, genre):
+    if genre in df["track_genre"].values:
+        return df[df["track_genre"] == genre]
+    # implicit None return
+
+# ✅ Bien: siempre retorna DataFrame (vacío si no hay datos)
+def get_genre_subset(df: pd.DataFrame, genre: str) -> pd.DataFrame:
+    return df[df["track_genre"] == genre]
+```
+
+---
+
+## 4. Documentación y Comentarios
+
+### 4.1 Docstrings obligatorios en toda función pública
+
+Usar el formato **Google style** por ser el más legible sin herramientas externas:
+
+```python
+def calculate_outlier_bounds(series: pd.Series, factor: float = 1.5) -> tuple[float, float]:
+    """Calcula los límites inferior y superior para detección de outliers con IQR.
+
+    Args:
+        series: Serie numérica sobre la que calcular los límites.
+        factor: Multiplicador del IQR. Por defecto 1.5 (estándar de Tukey).
+
+    Returns:
+        Tupla (lower_bound, upper_bound) con los límites de detección.
+
+    Example:
+        lower, upper = calculate_outlier_bounds(df["loudness"])
+        outliers = df[(df["loudness"] < lower) | (df["loudness"] > upper)]
+    """
+    q1 = series.quantile(0.25)
+    q3 = series.quantile(0.75)
+    iqr = q3 - q1
+    lower_bound = q1 - factor * iqr
+    upper_bound = q3 + factor * iqr
+    return lower_bound, upper_bound
+```
+
+### 4.2 Comentarios explican el POR QUÉ, no el QUÉ
+
+El código ya dice qué hace. El comentario debe explicar por qué se tomó esa decisión:
+
+```python
+# ❌ Mal: describe lo obvio
+# Eliminamos duplicados
+df = df.drop_duplicates(subset="track_id")
+
+# ✅ Bien: explica la decisión de diseño
+# Una misma canción puede aparecer en múltiples géneros en el dataset original.
+# Nos quedamos con la primera aparición para evitar que el modelo vea
+# la misma canción en entrenamiento y prueba con etiquetas distintas.
+df = df.drop_duplicates(subset="track_id", keep="first")
+```
+
+### 4.3 Comentarios TODO con contexto
+
+```python
+# ❌ Mal
+# TODO: arreglar esto
+
+# ✅ Bien
+# TODO(fernando): evaluar si imputar con mediana por género en lugar de
+# mediana global, ya que loudness varía significativamente entre géneros.
+```
+
+### 4.4 Nunca dejar código comentado en commits finales
+
+```python
+# ❌ Mal: código muerto que genera ruido
+# df = df.drop(columns=["key", "mode"])
+# df2 = df.fillna(0)
+df = df.dropna(subset=ACOUSTIC_FEATURES)
+```
+
+---
+
+## 5. Manejo de Errores
+
+### 5.1 Nunca usar bare `except`
+
+```python
+# ❌ Muy mal: atrapa hasta KeyboardInterrupt y SystemExit
+try:
+    df = pd.read_csv(path)
+except:
+    print("Error")
+
+# ✅ Bien: excepciones específicas con mensajes útiles
+try:
+    df = pd.read_csv(path)
+except FileNotFoundError:
+    raise FileNotFoundError(f"No se encontró el archivo en la ruta: {path}")
+except pd.errors.EmptyDataError:
+    raise ValueError(f"El archivo CSV está vacío: {path}")
+```
+
+### 5.2 Validar precondiciones al inicio de las funciones
+
+```python
+def normalize_columns(df: pd.DataFrame, columns: List[str]) -> pd.DataFrame:
+    """Normaliza columnas numéricas al rango [0, 1]."""
+    missing = [col for col in columns if col not in df.columns]
+    if missing:
+        raise ValueError(f"Columnas no encontradas en el DataFrame: {missing}")
+
+    if df[columns].isnull().any().any():
+        raise ValueError("Las columnas contienen valores nulos. Limpiar antes de normalizar.")
+
+    # ... resto de la lógica
+```
+
+### 5.3 Fallar rápido y con claridad
+
+Un error detectado al principio del pipeline es infinitamente más útil que un resultado silenciosamente incorrecto al final:
+
+```python
+# ✅ Validación temprana del dataset al cargarlo
+REQUIRED_COLUMNS = {
+    "track_id", "track_genre", "danceability", "energy",
+    "loudness", "tempo", "valence", "acousticness"
+}
+
+def validate_dataset(df: pd.DataFrame) -> None:
+    """Valida que el DataFrame tenga las columnas mínimas requeridas."""
+    missing_columns = REQUIRED_COLUMNS - set(df.columns)
+    if missing_columns:
+        raise ValueError(f"El dataset no tiene las columnas requeridas: {missing_columns}")
+    print("✓ Dataset validado correctamente.")
+```
+
+---
+
+## 6. Imports
+
+### 6.1 Orden obligatorio de imports (PEP 8)
+
+Siempre en este orden, con una línea en blanco entre cada grupo:
+
+```python
+# 1. Librería estándar de Python
+import os
+import sys
+from pathlib import Path
+from typing import List, Dict, Tuple, Optional
+
+# 2. Librerías de terceros
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.preprocessing import MinMaxScaler
+
+# 3. Módulos propios del proyecto
+from src.data_loader import load_dataset
+from src.preprocessing import remove_duplicates
+```
+
+### 6.2 Nunca usar `import *`
+
+```python
+# ❌ Muy mal: contamina el namespace y hace imposible saber de dónde viene cada nombre
+from pandas import *
+from sklearn.preprocessing import *
+
+# ✅ Bien: imports explícitos
+from sklearn.preprocessing import MinMaxScaler, StandardScaler
+```
+
+### 6.3 Alias estándar de la comunidad
+
+Usar los alias canónicos para no confundir a ningún lector:
+
+```python
+import numpy as np          # siempre np
+import pandas as pd         # siempre pd
+import matplotlib.pyplot as plt  # siempre plt
+import seaborn as sns       # siempre sns
+```
+
+---
+
+## 7. Constantes y Configuración
+
+### 7.1 Centralizar todas las constantes al inicio del módulo
+
+```python
+# ✅ Al inicio del script o en un config.py separado
+
+# Rutas
+DATA_PATH = Path("data/dataset.csv")
+OUTPUT_PATH = Path("outputs/")
+
+# Columnas del dataset
+ACOUSTIC_FEATURES = [
+    "danceability", "energy", "loudness", "speechiness",
+    "acousticness", "instrumentalness", "liveness",
+    "valence", "tempo"
+]
+METADATA_COLUMNS = ["track_id", "artists", "album_name", "track_name"]
+TARGET_COLUMN = "track_genre"
+
+# Parámetros del pipeline
+RANDOM_STATE = 42
+TEST_SIZE = 0.2
+MIN_GENRE_SAMPLES = 100  # géneros con menos canciones se descartan
+```
+
+### 7.2 Nunca usar números o strings mágicos en el código
+
+```python
+# ❌ Mal: ¿qué significa 0.2? ¿por qué 42? ¿por qué "track_genre"?
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+df = df[df["track_genre"].value_counts()[df["track_genre"]] > 100]
+
+# ✅ Bien: los nombres lo explican todo
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y,
+    test_size=TEST_SIZE,
+    random_state=RANDOM_STATE
+)
+genre_counts = df[TARGET_COLUMN].value_counts()
+df = df[df[TARGET_COLUMN].map(genre_counts) > MIN_GENRE_SAMPLES]
+```
+
+
+## 9. Reglas Específicas para Notebooks (Colab / Jupyter)
+
+### 9.1 Una celda, una responsabilidad
+
+Cada celda debe tener un propósito único y declarado. Usar celdas de texto Markdown para separar y titular secciones.
+
+### 9.2 Los notebooks deben ser reproducibles de arriba a abajo
+
+El notebook completo debe poder ejecutarse en orden (`Runtime > Run all`) sin errores, en cualquier momento, en cualquier máquina. Si una celda depende de haber ejecutado otra anterior, ese orden debe ser evidente.
+
+### 9.3 Nunca guardar outputs de celdas con datos sensibles en el repositorio
+
+Limpiar los outputs antes de hacer commit: `Edit > Clear all outputs`.
+
+### 9.4 Reexportar funciones maduras a `src/`
+
+Cuando una función de notebook ya es estable y se reutiliza, moverla a un archivo `.py` en `src/` e importarla en el notebook. El notebook es exploración; `src/` es producción.
+
+---
+
+## 10. Estilo General — Reglas de Oro
+
+| # | Regla |
+|---|---|
+| 1 | Si tienes que pensar más de 3 segundos para entender un nombre, cámbialo. |
+| 2 | Si copias y pegas un bloque de código dos veces, conviértelo en función. |
+| 3 | Si una función tiene más de 25 líneas, probablemente está haciendo demasiado. |
+| 4 | Cada función pública tiene docstring. Sin excepciones. |
+| 5 | Nunca modificar el dataset raw original. Siempre trabajar sobre copias. |
+| 6 | `df.copy()` antes de cualquier transformación que modifique el DataFrame. |
+| 7 | Los prints de debug se eliminan antes de entregar. Usar `logging` si se necesita trazabilidad. |
+| 8 | `RANDOM_STATE = 42` en todas partes donde haya aleatoriedad. Reproducibilidad no es opcional. |
+| 9 | Un archivo de configuración (`config.py`) centraliza todas las constantes del proyecto. |
+| 10 | El código que no tiene comentario de por qué existe, no debería existir. |
+
+---
+
+
